@@ -18,6 +18,7 @@ type App struct {
 	cfg     *sconf.Config
 	version string
 	noHints bool
+	loc     Locale
 	stdout  io.Writer
 	stderr  io.Writer
 }
@@ -57,6 +58,13 @@ func WithoutUsageHints() Option {
 	return Option{func(a *App) { a.noHints = true }}
 }
 
+// WithLocale задаёт язык всех пользовательских строк (help, ошибки,
+// предупреждения). По умолчанию LocaleRU; для англоязычных CLI —
+// scmd.WithLocale(scmd.LocaleEN). Можно передать и собственный каталог.
+func WithLocale(l Locale) Option {
+	return Option{func(a *App) { a.loc = l }}
+}
+
 // New собирает приложение из команд и опций. Все структуры опций всех
 // команд уже проверены fail-fast в Cmd — один вызов New в smoke-тесте
 // валидирует весь контракт CLI. Автоматически добавляются команды
@@ -64,6 +72,7 @@ func WithoutUsageHints() Option {
 func New(name, desc string, items ...AppItem) *App {
 	a := &App{
 		root:   &Command{name: name, desc: desc},
+		loc:    LocaleRU,
 		stdout: os.Stdout,
 		stderr: os.Stderr,
 	}
@@ -140,12 +149,12 @@ func (a *App) Run(ctx context.Context, argv []string) int {
 			a.unknownCommand(cur, path, tok)
 			return 2
 		}
-		fmt.Fprintf(a.stderr, "%s: не указана команда\n", strings.Join(path, " "))
+		fmt.Fprintf(a.stderr, a.loc.NoCommand+"\n", strings.Join(path, " "))
 		a.seeHelp(path)
 		return 2
 	}
 
-	p, perrs := parseArgs(cur.sp, pending, cur.passUnknown)
+	p, perrs := parseArgs(cur.sp, pending, cur.passUnknown, &a.loc)
 	if p.help {
 		a.printHelp(a.stdout, cur, path)
 		return 0
@@ -155,7 +164,7 @@ func (a *App) Run(ctx context.Context, argv []string) int {
 		return 2
 	}
 	if cur.deprecated != "" {
-		fmt.Fprintf(a.stderr, "предупреждение: команда %q устарела: %s\n",
+		fmt.Fprintf(a.stderr, a.loc.WarnDeprecatedCmd+"\n",
 			strings.Join(path[1:], " "), cur.deprecated)
 	}
 
@@ -168,15 +177,15 @@ func (a *App) Run(ctx context.Context, argv []string) int {
 		a.reportUsage(path, ue.Problems)
 		return 2
 	}
-	fmt.Fprintf(a.stderr, "ошибка: %v\n", err)
+	fmt.Fprintf(a.stderr, a.loc.ErrRunPrefix+"\n", err)
 	return 1
 }
 
 // unknownCommand сообщает о неизвестной команде с подсказкой по Левенштейну.
 func (a *App) unknownCommand(cur *Command, path []string, tok string) {
-	fmt.Fprintf(a.stderr, "%s: неизвестная команда %q\n", strings.Join(path, " "), tok)
+	fmt.Fprintf(a.stderr, a.loc.UnknownCommand+"\n", strings.Join(path, " "), tok)
 	if s := suggest(tok, visibleNames(cur)); s != "" {
-		fmt.Fprintf(a.stderr, "Возможно, имелось в виду %q?\n", s)
+		fmt.Fprintf(a.stderr, a.loc.DidYouMean+"\n", s)
 	}
 	a.seeHelp(path)
 }
@@ -193,7 +202,7 @@ func (a *App) seeHelp(path []string) {
 	if a.noHints {
 		return
 	}
-	fmt.Fprintf(a.stderr, "Смотрите %q.\n", strings.Join(path, " ")+" --help")
+	fmt.Fprintf(a.stderr, a.loc.SeeHelp+"\n", strings.Join(path, " ")+" --help")
 }
 
 func containsHelp(tokens []string) bool {

@@ -37,6 +37,12 @@
 - **shell completion** для bash/zsh/fish/powershell (`app completion <shell>`,
   включая подсказку значений enum) — авто-команда;
 - **генерация документации**: `app.GenMarkdownTree(dir)`, `app.GenManTree(dir)`;
+- **локализация**: все пользовательские строки (help, ошибки, предупреждения)
+  собраны в каталог `Locale`; `scmd.WithLocale(scmd.LocaleEN)` для англоязычных
+  CLI, по умолчанию `LocaleRU`, можно передать собственный перевод;
+- **списки и map из sconf-слоя**: YAML-массив `proto_paths: [a, b]` приходит
+  в слайс-флаг (ключи `key:0, key:1, ...` собираются в числовом порядке),
+  YAML-map — в map-флаг;
 - парсер argv отфаззен (`go test -fuzz FuzzParseArgs`).
 
 ## Пример
@@ -88,6 +94,7 @@ os.Exit(app.Run(context.Background(), os.Args[1:]))
 | `deprecated:"текст"` | предупреждение при использовании флага |
 | `arg:"name"` | позиционный аргумент |
 | `arg:"..."` | остаток argv (`[]string`, включая всё после `--`) |
+| `name:"inputs"` | имя rest-аргумента в справке (иначе — имя поля в нижнем регистре) |
 
 Общие флаги — через встраивание структуры (никаких persistent-флагов —
 это сознательное решение). Произвольная валидация — метод `Validate() error`
@@ -104,6 +111,7 @@ res := scmdtest.Run(newApp(), "deploy", "--env", "prod", "api", "web")
 
 ## TODO
 
+- автоопределение локали из LANG/LC_ALL;
 - динамические completion-подсказки (аналог ValidArgsFunction);
 - `min`/`max` и прочие декларативные валидаторы;
 - middleware (`scmd.Use`) для сквозной логики вместо PersistentPreRun;

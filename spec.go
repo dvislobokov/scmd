@@ -179,7 +179,7 @@ func (sp *spec) addFlag(f reflect.StructField, name string, idx []int, where str
 	}
 	// Сухая проверка default: значение обязано парситься в тип поля.
 	if fl.hasDef {
-		if err := assignFlag(reflect.New(ftype).Elem(), fl, []string{fl.def}, SourceDefault); err != nil {
+		if err := assignFlag(reflect.New(ftype).Elem(), fl, []string{fl.def}, SourceDefault, &LocaleRU); err != nil {
 			return fmt.Errorf("%s: default %q не приводится к типу %s: %v", where, fl.def, ftype, err)
 		}
 		if len(fl.enum) > 0 && !contains(fl.enum, fl.def) {
@@ -209,7 +209,12 @@ func (sp *spec) addArg(f reflect.StructField, name string, idx []int, where stri
 		}
 	}
 	if a.rest {
-		a.name = f.Name
+		// Имя для help: тег name, иначе имя поля в нижнем регистре.
+		if n := f.Tag.Get("name"); n != "" {
+			a.name = n
+		} else {
+			a.name = strings.ToLower(f.Name)
+		}
 		if f.Type != stringsType {
 			return fmt.Errorf("%s: arg:\"...\" требует тип []string", where)
 		}

@@ -52,6 +52,8 @@ func (a *App) walkVisible(c *Command, path []string, fn func(*Command, []string)
 }
 
 func (a *App) markdownFor(c *Command, path []string) string {
+	loc := &a.loc
+	title := func(s string) string { return strings.TrimSuffix(s, ":") }
 	full := strings.Join(path, " ")
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", full)
@@ -59,23 +61,23 @@ func (a *App) markdownFor(c *Command, path []string) string {
 		fmt.Fprintf(&b, "%s\n\n", c.desc)
 	}
 	if c.deprecated != "" {
-		fmt.Fprintf(&b, "> **Устарела:** %s\n\n", c.deprecated)
+		fmt.Fprintf(&b, "> **"+loc.DocsDeprecated+"**\n\n", c.deprecated)
 	}
 	if len(c.aliases) > 0 {
-		fmt.Fprintf(&b, "Алиасы: `%s`\n\n", strings.Join(c.aliases, "`, `"))
+		fmt.Fprintf(&b, loc.Aliases+"\n\n", "`"+strings.Join(c.aliases, "`, `")+"`")
 	}
 
-	b.WriteString("## Использование\n\n```\n")
+	fmt.Fprintf(&b, "## %s\n\n```\n", title(loc.Usage))
 	if c.sp != nil {
-		fmt.Fprintf(&b, "%s%s%s\n", full, usageFlags(c.sp), usageArgs(c.sp))
+		fmt.Fprintf(&b, "%s%s%s\n", full, usageFlags(c.sp, loc), usageArgs(c.sp))
 	}
 	if len(c.children) > 0 {
-		fmt.Fprintf(&b, "%s <команда> [флаги]\n", full)
+		fmt.Fprintf(&b, "%s %s\n", full, loc.CommandPlaceholder)
 	}
 	b.WriteString("```\n")
 
 	if c.sp != nil && len(c.sp.args) > 0 {
-		b.WriteString("\n## Аргументы\n\n| Аргумент | Описание |\n|---|---|\n")
+		fmt.Fprintf(&b, "\n## %s\n\n| | |\n|---|---|\n", title(loc.Arguments))
 		for _, arg := range c.sp.args {
 			name := "`<" + arg.name + ">`"
 			if arg.rest {
@@ -85,7 +87,7 @@ func (a *App) markdownFor(c *Command, path []string) string {
 			}
 			desc := arg.help
 			if len(arg.enum) > 0 {
-				desc = strings.TrimSpace(desc + " (одно из: " + strings.Join(arg.enum, ", ") + ")")
+				desc = strings.TrimSpace(desc + " " + fmt.Sprintf(loc.AnnOneOf, strings.Join(arg.enum, ", ")))
 			}
 			fmt.Fprintf(&b, "| %s | %s |\n", name, desc)
 		}
@@ -97,18 +99,18 @@ func (a *App) markdownFor(c *Command, path []string) string {
 			if f.hidden {
 				continue
 			}
-			rows = append(rows, fmt.Sprintf("| `%s` | %s |", flagLeft(f), flagRight(f)))
+			rows = append(rows, fmt.Sprintf("| `%s` | %s |", flagLeft(f, loc), flagRight(f, loc)))
 		}
 		if len(rows) > 0 {
-			b.WriteString("\n## Флаги\n\n| Флаг | Описание |\n|---|---|\n")
+			fmt.Fprintf(&b, "\n## %s\n\n| | |\n|---|---|\n", title(loc.Flags))
 			b.WriteString(strings.Join(rows, "\n") + "\n")
 		}
 	}
 
 	if len(c.constraints) > 0 {
-		b.WriteString("\n## Ограничения\n\n")
+		fmt.Fprintf(&b, "\n## %s\n\n", title(loc.Constraints))
 		for _, con := range c.constraints {
-			fmt.Fprintf(&b, "- %s\n", constraintText(con))
+			fmt.Fprintf(&b, "- %s\n", constraintText(con, loc))
 		}
 	}
 
@@ -119,7 +121,7 @@ func (a *App) markdownFor(c *Command, path []string) string {
 		}
 	}
 	if len(visible) > 0 {
-		b.WriteString("\n## Подкоманды\n\n")
+		fmt.Fprintf(&b, "\n## %s\n\n", title(loc.Subcommands))
 		for _, ch := range visible {
 			link := strings.Join(append(append([]string{}, path...), ch.name), "_") + ".md"
 			fmt.Fprintf(&b, "- [%s %s](%s) — %s\n", full, ch.name, link, ch.desc)
@@ -136,10 +138,10 @@ func (a *App) manFor(c *Command, path []string) string {
 	fmt.Fprintf(&b, ".SH NAME\n%s \\- %s\n", strings.Join(path, "-"), manEscape(c.desc))
 	b.WriteString(".SH SYNOPSIS\n")
 	if c.sp != nil {
-		fmt.Fprintf(&b, ".B %s\n%s%s\n", full, usageFlags(c.sp), usageArgs(c.sp))
+		fmt.Fprintf(&b, ".B %s\n%s%s\n", full, usageFlags(c.sp, &a.loc), usageArgs(c.sp))
 	}
 	if len(c.children) > 0 {
-		fmt.Fprintf(&b, ".B %s\n<команда> [флаги]\n", full)
+		fmt.Fprintf(&b, ".B %s\n%s\n", full, a.loc.CommandPlaceholder)
 	}
 	if c.sp != nil && len(c.sp.flags) > 0 {
 		b.WriteString(".SH OPTIONS\n")
@@ -147,7 +149,7 @@ func (a *App) manFor(c *Command, path []string) string {
 			if f.hidden {
 				continue
 			}
-			fmt.Fprintf(&b, ".TP\n\\fB%s\\fR\n%s\n", manEscape(flagLeft(f)), manEscape(flagRight(f)))
+			fmt.Fprintf(&b, ".TP\n\\fB%s\\fR\n%s\n", manEscape(flagLeft(f, &a.loc)), manEscape(flagRight(f, &a.loc)))
 		}
 	}
 	return b.String()

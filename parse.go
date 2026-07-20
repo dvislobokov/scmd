@@ -28,7 +28,7 @@ func looksLikeFlag(t string) bool {
 // --flag v, --flag=v, -p v, -p=v, комбинированные короткие (-vvv) для
 // bool/count, "--" — конец флагов. При passUnknown неизвестные флаги не
 // считаются ошибкой, а попадают в позиционные токены (для CLI-обёрток).
-func parseArgs(sp *spec, argv []string, passUnknown bool) (*parsed, []string) {
+func parseArgs(sp *spec, argv []string, passUnknown bool, loc *Locale) (*parsed, []string) {
 	byLong := map[string]*flagSpec{}
 	byShort := map[string]*flagSpec{}
 	for _, f := range sp.flags {
@@ -46,7 +46,7 @@ func parseArgs(sp *spec, argv []string, passUnknown bool) (*parsed, []string) {
 			p.pos = append(p.pos, raw)
 			return
 		}
-		errs = append(errs, fmt.Sprintf("неизвестный флаг %s", display))
+		errs = append(errs, fmt.Sprintf(loc.ErrUnknownFlag, display))
 	}
 
 	for i := 0; i < len(argv); i++ {
@@ -82,7 +82,7 @@ func parseArgs(sp *spec, argv []string, passUnknown bool) (*parsed, []string) {
 				add(f, "")
 			default:
 				if i+1 >= len(argv) {
-					errs = append(errs, fmt.Sprintf("флаг --%s требует значение", name))
+					errs = append(errs, fmt.Sprintf(loc.ErrFlagNeedsValue, "--"+name))
 					continue
 				}
 				i++
@@ -112,7 +112,7 @@ func parseArgs(sp *spec, argv []string, passUnknown bool) (*parsed, []string) {
 				add(f, "")
 			default:
 				if i+1 >= len(argv) {
-					errs = append(errs, fmt.Sprintf("флаг -%s требует значение", name))
+					errs = append(errs, fmt.Sprintf(loc.ErrFlagNeedsValue, "-"+name))
 					continue
 				}
 				i++

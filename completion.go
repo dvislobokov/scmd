@@ -18,11 +18,11 @@ func (a *App) addAutoCommands() {
 }
 
 type completionOpts struct {
-	Shell string `arg:"shell" required:"true" enum:"bash,zsh,fish,powershell" help:"Целевой шелл"`
+	Shell string `arg:"shell" required:"true" enum:"bash,zsh,fish,powershell"`
 }
 
 func (a *App) completionCommand() *Command {
-	return Cmd("completion", "Сгенерировать скрипт автодополнения",
+	return Cmd("completion", a.loc.CompletionDesc,
 		func(ctx context.Context, o completionOpts) error {
 			fmt.Fprintf(a.stdout, completionScripts[o.Shell], a.root.name)
 			return nil
@@ -116,7 +116,7 @@ func (a *App) completions(words []string) []string {
 				emit("--"+f.name, f.help)
 			}
 		}
-		emit("--help", "Справка")
+		emit("--help", a.loc.HelpFlagDesc)
 	default:
 		for _, ch := range cur.children {
 			if ch.hidden {
@@ -177,8 +177,8 @@ func nextArg(sp *spec, words []string) *argSpec {
 
 // completionScripts — шаблоны скриптов; %[1]s заменяется именем бинаря.
 var completionScripts = map[string]string{
-	"bash": `# bash completion для %[1]s
-# Установка: source <(%[1]s completion bash)
+	"bash": `# bash completion for %[1]s
+# Install: source <(%[1]s completion bash)
 _%[1]s_completions() {
     local cur="${COMP_WORDS[COMP_CWORD]}"
     local words=("${COMP_WORDS[@]:1:COMP_CWORD}")
@@ -188,8 +188,8 @@ _%[1]s_completions() {
 complete -o default -F _%[1]s_completions %[1]s
 `,
 	"zsh": `#compdef %[1]s
-# zsh completion для %[1]s
-# Установка: %[1]s completion zsh > "${fpath[1]}/_%[1]s"
+# zsh completion for %[1]s
+# Install: %[1]s completion zsh > "${fpath[1]}/_%[1]s"
 _%[1]s() {
     local -a completions lines
     lines=(${(f)"$(%[1]s __complete -- ${words[2,CURRENT]} 2>/dev/null)"})
@@ -197,20 +197,20 @@ _%[1]s() {
     for l in $lines; do
         completions+=(${l/$'\t'/:})
     done
-    _describe 'команда' completions
+    _describe 'command' completions
 }
 compdef _%[1]s %[1]s
 `,
-	"fish": `# fish completion для %[1]s
-# Установка: %[1]s completion fish > ~/.config/fish/completions/%[1]s.fish
+	"fish": `# fish completion for %[1]s
+# Install: %[1]s completion fish > ~/.config/fish/completions/%[1]s.fish
 function __%[1]s_complete
     set -l words (commandline -opc)
     %[1]s __complete -- $words[2..-1] (commandline -ct) 2>/dev/null
 end
 complete -c %[1]s -f -a "(__%[1]s_complete)"
 `,
-	"powershell": `# PowerShell completion для %[1]s
-# Установка: %[1]s completion powershell | Out-String | Invoke-Expression
+	"powershell": `# PowerShell completion for %[1]s
+# Install: %[1]s completion powershell | Out-String | Invoke-Expression
 Register-ArgumentCompleter -Native -CommandName %[1]s -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $words = @($commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.ToString() })

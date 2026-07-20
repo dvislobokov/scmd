@@ -43,7 +43,7 @@ func Cmd[T any](name, desc string, run func(ctx context.Context, opts T) error) 
 	sp := mustSpec(reflect.TypeOf((*T)(nil)).Elem())
 	c := &Command{name: name, desc: desc, sp: sp}
 	c.invoke = func(ctx context.Context, a *App, p *parsed) error {
-		if err := c.checkConstraints(p); err != nil {
+		if err := c.checkConstraints(p, &a.loc); err != nil {
 			return err
 		}
 		ptr := reflect.New(sp.typ)
@@ -157,7 +157,7 @@ func addConstraint(kind constraintKind, flags []string) CmdOption {
 
 // checkConstraints проверяет группы флагов. Флаг считается заданным, если
 // он явно присутствует в argv (как flag.Changed в cobra).
-func (c *Command) checkConstraints(p *parsed) error {
+func (c *Command) checkConstraints(p *parsed, loc *Locale) error {
 	if len(c.constraints) == 0 {
 		return nil
 	}
@@ -173,15 +173,15 @@ func (c *Command) checkConstraints(p *parsed) error {
 		switch con.kind {
 		case conMutex:
 			if len(set) > 1 {
-				errs = append(errs, fmt.Sprintf("флаги %s взаимоисключающие", strings.Join(set, ", ")))
+				errs = append(errs, fmt.Sprintf(loc.ErrConMutex, strings.Join(set, ", ")))
 			}
 		case conTogether:
 			if len(set) > 0 && len(set) < len(con.flags) {
-				errs = append(errs, fmt.Sprintf("флаги %s указываются только вместе", all))
+				errs = append(errs, fmt.Sprintf(loc.ErrConTogether, all))
 			}
 		case conOneRequired:
 			if len(set) == 0 {
-				errs = append(errs, fmt.Sprintf("требуется хотя бы один из флагов: %s", all))
+				errs = append(errs, fmt.Sprintf(loc.ErrConOneRequired, all))
 			}
 		}
 	}

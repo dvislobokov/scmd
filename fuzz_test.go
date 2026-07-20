@@ -33,7 +33,7 @@ func FuzzParseArgs(f *testing.F) {
 	sp := mustSpec(reflect.TypeOf(fuzzOpts{}))
 	f.Fuzz(func(t *testing.T, input string) {
 		argv := strings.Fields(input)
-		parseArgs(sp, argv, false)
-		parseArgs(sp, argv, true)
+		parseArgs(sp, argv, false, &LocaleRU)
+		parseArgs(sp, argv, true, &LocaleEN)
 	})
 }

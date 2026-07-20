@@ -66,12 +66,12 @@ func (v Value[T]) Source() Source { return v.src }
 
 // flagValue — внутренний интерфейс, который реализует *Value[T].
 type flagValue interface {
-	setFromString(s string, src Source) error
+	setFromString(s string, src Source, loc *Locale) error
 	valueElemType() reflect.Type
 }
 
-func (v *Value[T]) setFromString(s string, src Source) error {
-	if err := setScalar(reflect.ValueOf(&v.val).Elem(), s); err != nil {
+func (v *Value[T]) setFromString(s string, src Source, loc *Locale) error {
+	if err := setScalar(reflect.ValueOf(&v.val).Elem(), s, loc); err != nil {
 		return err
 	}
 	v.src = src
@@ -84,7 +84,7 @@ func (v *Value[T]) valueElemType() reflect.Type {
 
 // setScalar записывает строковое значение в скалярное поле. Поддерживаются
 // примитивы, time.Duration и любой тип с encoding.TextUnmarshaler.
-func setScalar(v reflect.Value, s string) error {
+func setScalar(v reflect.Value, s string, loc *Locale) error {
 	if v.CanAddr() {
 		if u, ok := v.Addr().Interface().(encoding.TextUnmarshaler); ok {
 			return u.UnmarshalText([]byte(s))
@@ -97,50 +97,50 @@ func setScalar(v reflect.Value, s string) error {
 	case reflect.Bool:
 		b, err := strconv.ParseBool(s)
 		if err != nil {
-			return fmt.Errorf("%q не является булевым значением", s)
+			return fmt.Errorf(loc.ErrNotBool, s)
 		}
 		v.SetBool(b)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if v.Type() == durationType {
 			d, err := time.ParseDuration(s)
 			if err != nil {
-				return fmt.Errorf("%q не является длительностью (пример: 30s, 1h5m)", s)
+				return fmt.Errorf(loc.ErrNotDuration, s)
 			}
 			v.SetInt(int64(d))
 			return nil
 		}
 		n, err := strconv.ParseInt(s, 10, v.Type().Bits())
 		if err != nil {
-			return fmt.Errorf("%q не является целым числом", s)
+			return fmt.Errorf(loc.ErrNotInt, s)
 		}
 		v.SetInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		n, err := strconv.ParseUint(s, 10, v.Type().Bits())
 		if err != nil {
-			return fmt.Errorf("%q не является неотрицательным целым", s)
+			return fmt.Errorf(loc.ErrNotUint, s)
 		}
 		v.SetUint(n)
 	case reflect.Float32, reflect.Float64:
 		f, err := strconv.ParseFloat(s, v.Type().Bits())
 		if err != nil {
-			return fmt.Errorf("%q не является числом", s)
+			return fmt.Errorf(loc.ErrNotFloat, s)
 		}
 		v.SetFloat(f)
 	default:
-		return fmt.Errorf("тип %s не поддерживается", v.Type())
+		return fmt.Errorf(loc.ErrUnsupportedType, v.Type())
 	}
 	return nil
 }
 
 // setSlice заполняет слайс. Каждое из vals может содержать несколько
 // элементов через запятую: --tag a --tag b,c даёт [a b c].
-func setSlice(v reflect.Value, vals []string) error {
+func setSlice(v reflect.Value, vals []string, loc *Locale) error {
 	elem := v.Type().Elem()
 	out := reflect.MakeSlice(v.Type(), 0, len(vals))
 	for _, raw := range vals {
 		for _, part := range strings.Split(raw, ",") {
 			ev := reflect.New(elem).Elem()
-			if err := setScalar(ev, part); err != nil {
+			if err := setScalar(ev, part, loc); err != nil {
 				return err
 			}
 			out = reflect.Append(out, ev)
@@ -152,17 +152,17 @@ func setSlice(v reflect.Value, vals []string) error {
 
 // setMap заполняет map[string]T из значений вида k=v (аналог StringToString
 // в pflag): --label a=1 --label b=2,c=3 даёт {a:1 b:2 c:3}.
-func setMap(v reflect.Value, vals []string) error {
+func setMap(v reflect.Value, vals []string, loc *Locale) error {
 	elem := v.Type().Elem()
 	out := reflect.MakeMap(v.Type())
 	for _, raw := range vals {
 		for _, part := range strings.Split(raw, ",") {
 			k, val, ok := strings.Cut(part, "=")
 			if !ok {
-				return fmt.Errorf("%q не является парой ключ=значение", part)
+				return fmt.Errorf(loc.ErrNotPair, part)
 			}
 			ev := reflect.New(elem).Elem()
-			if err := setScalar(ev, val); err != nil {
+			if err := setScalar(ev, val, loc); err != nil {
 				return err
 			}
 			out.SetMapIndex(reflect.ValueOf(strings.TrimSpace(k)), ev)

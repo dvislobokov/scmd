@@ -11,26 +11,27 @@ import (
 // printHelp рендерит справку из структурной модели команды — никаких
 // text/template, формат целиком определяется кодом.
 func (a *App) printHelp(w io.Writer, c *Command, path []string) {
+	loc := &a.loc
 	full := strings.Join(path, " ")
 	if c.desc != "" {
 		fmt.Fprintf(w, "%s — %s\n\n", full, c.desc)
 	}
 	if len(c.aliases) > 0 {
-		fmt.Fprintf(w, "Алиасы: %s\n\n", strings.Join(c.aliases, ", "))
+		fmt.Fprintf(w, loc.Aliases+"\n\n", strings.Join(c.aliases, ", "))
 	}
 
-	fmt.Fprintln(w, "Использование:")
+	fmt.Fprintln(w, loc.Usage)
 	if c.sp != nil {
-		fmt.Fprintf(w, "  %s%s%s\n", full, usageFlags(c.sp), usageArgs(c.sp))
+		fmt.Fprintf(w, "  %s%s%s\n", full, usageFlags(c.sp, loc), usageArgs(c.sp))
 	}
 	if len(c.children) > 0 {
-		fmt.Fprintf(w, "  %s <команда> [флаги]\n", full)
+		fmt.Fprintf(w, "  %s %s\n", full, loc.CommandPlaceholder)
 	}
 
-	printChildren(w, c)
+	printChildren(w, c, loc)
 
 	if c.sp != nil && len(c.sp.args) > 0 {
-		fmt.Fprintln(w, "\nАргументы:")
+		fmt.Fprintln(w, "\n"+loc.Arguments)
 		rows := make([][2]string, 0, len(c.sp.args))
 		for _, arg := range c.sp.args {
 			left := "<" + arg.name + ">"
@@ -41,7 +42,7 @@ func (a *App) printHelp(w io.Writer, c *Command, path []string) {
 			}
 			right := arg.help
 			if len(arg.enum) > 0 {
-				right = strings.TrimSpace(right + " (одно из: " + strings.Join(arg.enum, "|") + ")")
+				right = strings.TrimSpace(right + " " + fmt.Sprintf(loc.AnnOneOf, strings.Join(arg.enum, "|")))
 			}
 			rows = append(rows, [2]string{left, right})
 		}
@@ -54,26 +55,26 @@ func (a *App) printHelp(w io.Writer, c *Command, path []string) {
 			if f.hidden {
 				continue
 			}
-			rows = append(rows, [2]string{flagLeft(f), flagRight(f)})
+			rows = append(rows, [2]string{flagLeft(f, loc), flagRight(f, loc)})
 		}
 		if len(rows) > 0 {
-			fmt.Fprintln(w, "\nФлаги:")
+			fmt.Fprintln(w, "\n"+loc.Flags)
 			printRows(w, rows)
 		}
 	}
 
 	if len(c.constraints) > 0 {
-		fmt.Fprintln(w, "\nОграничения:")
+		fmt.Fprintln(w, "\n"+loc.Constraints)
 		for _, con := range c.constraints {
-			fmt.Fprintf(w, "  %s\n", constraintText(con))
+			fmt.Fprintf(w, "  %s\n", constraintText(con, loc))
 		}
 	}
 }
 
 // printChildren печатает подкоманды, группируя по HelpGroup: сначала
-// команды без группы под заголовком "Команды:", затем именованные группы
+// команды без группы под заголовком loc.Commands, затем именованные группы
 // в порядке первого появления.
-func printChildren(w io.Writer, c *Command) {
+func printChildren(w io.Writer, c *Command, loc *Locale) {
 	type group struct {
 		title string
 		rows  [][2]string
@@ -96,37 +97,37 @@ func printChildren(w io.Writer, c *Command) {
 		}
 		desc := ch.desc
 		if ch.deprecated != "" {
-			desc = strings.TrimSpace(desc + " (устарела)")
+			desc = strings.TrimSpace(desc + " " + loc.CmdDeprecatedMark)
 		}
 		g.rows = append(g.rows, [2]string{name, desc})
 	}
 	for _, g := range groups {
 		title := g.title
 		if title == "" {
-			title = "Команды"
+			title = loc.Commands
 		}
 		fmt.Fprintf(w, "\n%s:\n", title)
 		printRows(w, g.rows)
 	}
 }
 
-func constraintText(con constraint) string {
+func constraintText(con constraint, loc *Locale) string {
 	all := "--" + strings.Join(con.flags, ", --")
 	switch con.kind {
 	case conMutex:
-		return fmt.Sprintf("%s — взаимоисключающие", all)
+		return fmt.Sprintf(loc.ConMutexHelp, all)
 	case conTogether:
-		return fmt.Sprintf("%s — только вместе", all)
+		return fmt.Sprintf(loc.ConTogetherHelp, all)
 	default:
-		return fmt.Sprintf("%s — хотя бы один обязателен", all)
+		return fmt.Sprintf(loc.ConOneRequiredHelp, all)
 	}
 }
 
-func usageFlags(sp *spec) string {
+func usageFlags(sp *spec, loc *Locale) string {
 	if len(sp.flags) == 0 {
 		return ""
 	}
-	return " [флаги]"
+	return " " + loc.FlagsPlaceholder
 }
 
 func usageArgs(sp *spec) string {
@@ -145,7 +146,7 @@ func usageArgs(sp *spec) string {
 }
 
 // flagLeft — левая колонка: "-p, --port int" либо "    --host string".
-func flagLeft(f *flagSpec) string {
+func flagLeft(f *flagSpec, loc *Locale) string {
 	var b strings.Builder
 	if f.short != "" {
 		fmt.Fprintf(&b, "-%s, ", f.short)
@@ -153,37 +154,37 @@ func flagLeft(f *flagSpec) string {
 		b.WriteString("    ")
 	}
 	fmt.Fprintf(&b, "--%s", f.name)
-	if t := typeName(f); t != "" {
+	if t := typeName(f, loc); t != "" {
 		b.WriteString(" " + t)
 	}
 	return b.String()
 }
 
 // flagRight — правая колонка: описание и аннотации источников.
-func flagRight(f *flagSpec) string {
+func flagRight(f *flagSpec, loc *Locale) string {
 	parts := make([]string, 0, 5)
 	if f.help != "" {
 		parts = append(parts, f.help)
 	}
 	if len(f.enum) > 0 {
-		parts = append(parts, fmt.Sprintf("(одно из: %s)", strings.Join(f.enum, "|")))
+		parts = append(parts, fmt.Sprintf(loc.AnnOneOf, strings.Join(f.enum, "|")))
 	}
 	if f.required {
-		parts = append(parts, "(обязательный)")
+		parts = append(parts, loc.AnnRequired)
 	}
 	if f.hasDef {
-		parts = append(parts, fmt.Sprintf("(по умолчанию %s)", f.def))
+		parts = append(parts, fmt.Sprintf(loc.AnnDefault, f.def))
 	}
 	if f.env != "" {
-		parts = append(parts, fmt.Sprintf("(env %s)", f.env))
+		parts = append(parts, fmt.Sprintf(loc.AnnEnv, f.env))
 	}
 	if f.deprecated != "" {
-		parts = append(parts, fmt.Sprintf("(устарел: %s)", f.deprecated))
+		parts = append(parts, fmt.Sprintf(loc.AnnDeprecated, f.deprecated))
 	}
 	return strings.Join(parts, " ")
 }
 
-func typeName(f *flagSpec) string {
+func typeName(f *flagSpec, loc *Locale) string {
 	if f.isBool || f.isCount {
 		return ""
 	}
@@ -192,10 +193,10 @@ func typeName(f *flagSpec) string {
 		t = reflect.New(f.ftype).Interface().(flagValue).valueElemType()
 	}
 	if t.Kind() == reflect.Slice {
-		return "список"
+		return loc.TypeList
 	}
 	if t.Kind() == reflect.Map {
-		return "ключ=значение"
+		return loc.TypeMap
 	}
 	if t == durationType {
 		return "duration"
